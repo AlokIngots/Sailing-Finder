@@ -54,8 +54,8 @@ COLUMNS = (
 _T = "btrim(coalesce(transshipment, ''))"
 _NUMERIC = rf"{_T} ~ '^[0-9]+(\.[0-9]+)?$'"
 _ZERO = rf"{_T} ~ '^0+(\.0+)?$'"
-_DIRECT_SQL = f"(lower({_T}) LIKE 'direct%' OR {_ZERO})"
-_INDIRECT_SQL = f"(lower({_T}) LIKE 'indirect%' OR lower({_T}) LIKE 'transship%' OR ({_NUMERIC} AND NOT {_ZERO}))"
+_DIRECT_SQL = f"(lower({_T}) LIKE 'direct%%' OR {_ZERO})"
+_INDIRECT_SQL = f"(lower({_T}) LIKE 'indirect%%' OR lower({_T}) LIKE 'transship%%' OR ({_NUMERIC} AND NOT {_ZERO}))"
 
 SORTS = {
     "etd": "etd ASC NULLS LAST, eta ASC NULLS LAST",              # soonest departure
