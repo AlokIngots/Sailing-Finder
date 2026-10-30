@@ -53,8 +53,9 @@ COLUMNS = (
 #: what the filter selects and what the row is tagged as can never disagree.
 _T = "btrim(coalesce(transshipment, ''))"
 _NUMERIC = rf"{_T} ~ '^[0-9]+(\.[0-9]+)?$'"
-_DIRECT_SQL = f"(lower({_T}) LIKE 'direct%' OR ({_NUMERIC} AND {_T}::numeric = 0))"
-_INDIRECT_SQL = f"(lower({_T}) LIKE 'indirect%' OR lower({_T}) LIKE 'transship%' OR ({_NUMERIC} AND {_T}::numeric >= 1))"
+_ZERO = rf"{_T} ~ '^0+(\.0+)?$'"
+_DIRECT_SQL = f"(lower({_T}) LIKE 'direct%' OR {_ZERO})"
+_INDIRECT_SQL = f"(lower({_T}) LIKE 'indirect%' OR lower({_T}) LIKE 'transship%' OR ({_NUMERIC} AND NOT {_ZERO}))"
 
 SORTS = {
     "etd": "etd ASC NULLS LAST, eta ASC NULLS LAST",              # soonest departure
