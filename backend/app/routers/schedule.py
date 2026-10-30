@@ -51,9 +51,10 @@ COLUMNS = (
 #: text the scrapers could not parse — is unlabelled and appears only under
 #: "All". The same three-way rule is applied in Python by ship_type() below, so
 #: what the filter selects and what the row is tagged as can never disagree.
-_NUMERIC = "btrim(coalesce(transshipment, '')) ~ '^[0-9]+$'"
-_DIRECT_SQL = f"({_NUMERIC} AND btrim(transshipment)::int = 0)"
-_INDIRECT_SQL = f"({_NUMERIC} AND btrim(transshipment)::int >= 1)"
+_T = "btrim(coalesce(transshipment, ''))"
+_NUMERIC = rf"{_T} ~ '^[0-9]+(\.[0-9]+)?$'"
+_DIRECT_SQL = f"(lower({_T}) LIKE 'direct%' OR ({_NUMERIC} AND {_T}::numeric = 0))"
+_INDIRECT_SQL = f"(lower({_T}) LIKE 'indirect%' OR lower({_T}) LIKE 'transship%' OR ({_NUMERIC} AND {_T}::numeric >= 1))"
 
 SORTS = {
     "etd": "etd ASC NULLS LAST, eta ASC NULLS LAST",              # soonest departure
@@ -63,11 +64,24 @@ SORTS = {
 
 
 def ship_type(transshipment: str | None) -> str:
-    """'direct' | 'indirect' | 'unlabelled' — the Python half of the rule above."""
+    """'direct' | 'indirect' | 'unlabelled' -- handles every carrier's spelling.
+
+    A number ("0", "1", "2.0") or free text ("Direct", "Indirect",
+    "Indirect (2)", "Transshipment"). Anything unrecognised or blank stays
+    'unlabelled' and appears only under 'All'."""
     raw = (transshipment or "").strip()
-    if not raw.isdigit():
+    if not raw:
         return "unlabelled"
-    return "direct" if int(raw) == 0 else "indirect"
+    low = raw.lower()
+    if low.startswith("direct"):
+        return "direct"
+    if low.startswith("indirect") or low.startswith("transship"):
+        return "indirect"
+    try:
+        n = float(raw)
+    except ValueError:
+        return "unlabelled"
+    return "direct" if n == 0 else "indirect"
 
 
 def as_list(value: str | Iterable[str] | None) -> list[str]:
