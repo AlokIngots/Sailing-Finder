@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from typing import Any, Iterable, Sequence
 
 from app import db
@@ -151,6 +151,20 @@ def map_headers(header_row: Sequence[str]) -> dict[str, int]:
     return mapping
 
 
+#: Day 0 of a Google Sheets date serial number (the same epoch as Excel's).
+SHEETS_EPOCH = date(1899, 12, 30)
+
+
+def serial_to_date(value: float) -> date | None:
+    """A Sheets date serial (days since 1899-12-30, time as the fraction)."""
+    days = int(value)
+    # 1950-01-01 .. 2100-01-01: anything outside is not a sailing date.
+    if not 18264 <= days <= 73051:
+        log.warning("date serial %r out of range — left empty", value)
+        return None
+    return SHEETS_EPOCH + timedelta(days=days)
+
+
 def parse_date(value: Any) -> date | None:
     """A sheet date in any of the shapes the scrapers produce, or None."""
     if value in (None, ""):
@@ -159,6 +173,8 @@ def parse_date(value: Any) -> date | None:
         return value
     if isinstance(value, datetime):
         return value.date()
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        return serial_to_date(value)
 
     text = str(value).strip()
     if not text:
@@ -317,7 +333,12 @@ def read_sheet() -> list[list[Any]]:
             spreadsheetId=settings.sheet_id,
             range=f"{settings.sheet_tab}!A:O",
             valueRenderOption="UNFORMATTED_VALUE",
-            dateTimeRenderOption="FORMATTED_STRING",
+            # Real date cells come back as serial numbers, not as text in the
+            # spreadsheet's locale. FORMATTED_STRING gave "1/7/2027" for 7 Jan
+            # under a US-style format, which the day-first parser then read as
+            # 1 July. Cells holding plain text still arrive as text and are
+            # read day-first by parse_date().
+            dateTimeRenderOption="SERIAL_NUMBER",
         )
         .execute()
     )

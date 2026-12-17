@@ -220,3 +220,52 @@ def test_akkon_e_voyages_from_nhava_sheva_to_turkey_europe_are_skipped(pod):
 )
 def test_other_sailings_are_not_caught_by_the_akkon_rule(changes):
     assert len(sheet_sync.parse_rows([HEADER, _row(**changes)])) == 1
+
+
+# ---------------------------------------------------------------------------
+# Day-first dates (day <= 12 must not be swapped with the month)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize(
+    "text, expected",
+    [
+        ("07/01/2027", date(2027, 1, 7)),
+        ("12/01/2027", date(2027, 1, 12)),
+        ("25/12/2026", date(2026, 12, 25)),
+    ],
+)
+def test_slash_dates_are_read_day_first(text, expected):
+    assert sheet_sync.parse_date(text) == expected
+
+
+@pytest.mark.parametrize(
+    "serial, expected",
+    [
+        (46394, date(2027, 1, 7)),
+        (46399, date(2027, 1, 12)),
+        (46381, date(2026, 12, 25)),
+        (46394.5, date(2027, 1, 7)),  # a time of day does not move the date
+    ],
+)
+def test_sheet_date_serials_are_converted_without_a_locale(serial, expected):
+    """Real date cells arrive as serials, so the sheet's locale cannot swap them."""
+    assert sheet_sync.parse_date(serial) == expected
+
+
+@pytest.mark.parametrize("serial", [0, 5, 999999, True])
+def test_implausible_serials_are_left_empty(serial):
+    assert sheet_sync.parse_date(serial) is None
+
+
+def test_day_first_dates_survive_a_whole_row():
+    row = list(ROW)
+    row[7], row[8] = "07/01/2027", "12/01/2027"
+    parsed = sheet_sync.parse_rows([HEADER, row])[0]
+    assert parsed["etd"] == date(2027, 1, 7)
+    assert parsed["eta"] == date(2027, 1, 12)
+
+
+def test_the_sheet_is_asked_for_serial_dates_not_locale_text():
+    import inspect
+
+    source = inspect.getsource(sheet_sync.read_sheet)
+    assert 'dateTimeRenderOption="SERIAL_NUMBER"' in source
