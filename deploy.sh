@@ -88,7 +88,11 @@ fi
 # 2. Build — React bundle + FastAPI image. A broken build stops here.
 # ---------------------------------------------------------------------------
 info "Building the image (vite build + FastAPI)"
-docker compose build app || die "build failed — live site untouched"
+# Both services build from the same Dockerfile but get separate images
+# (sailing_finder-app, sailing_finder-jobs). Building only `app` left `jobs` on
+# its old image, so `up -d` reported it "Running" and it kept syncing with old
+# code. Build both; the second reuses the first's layer cache.
+docker compose build app jobs || die "build failed — live site untouched"
 
 info "Import-checking the built image"
 docker compose run --rm --no-deps --entrypoint python app -c \
