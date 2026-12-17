@@ -181,3 +181,42 @@ def test_a_sheet_of_unusable_rows_is_an_error_too(monkeypatch):
     monkeypatch.setattr(sheet_sync, "read_sheet", lambda: [HEADER])
     with pytest.raises(sheet_sync.SheetSyncError):
         sheet_sync.sync_schedule_from_sheet()
+
+
+# ---------------------------------------------------------------------------
+# Import filters
+# ---------------------------------------------------------------------------
+def _row(**changes):
+    row = list(ROW)
+    index = {"carrier": 0, "pol": 1, "pod": 3, "voyage": 6, "etd": 7, "eta": 8}
+    for name, value in changes.items():
+        row[index[name]] = value
+    return row
+
+
+@pytest.mark.parametrize("eta", ["2026-10-05", "2026-10-01"])
+def test_arrival_on_or_before_departure_is_skipped(eta):
+    assert sheet_sync.parse_rows([HEADER, _row(eta=eta)]) == []
+
+
+def test_a_row_with_no_arrival_date_is_kept():
+    assert len(sheet_sync.parse_rows([HEADER, _row(eta="")])) == 1
+
+
+@pytest.mark.parametrize("pod", ["TRMER", "NLRTM", "ITGOA"])
+def test_akkon_e_voyages_from_nhava_sheva_to_turkey_europe_are_skipped(pod):
+    row = _row(carrier="AKKON", pod=pod, voyage="2531E")
+    assert sheet_sync.parse_rows([HEADER, row]) == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"carrier": "AKKON", "pod": "TRMER", "voyage": "2531W"},   # not an E voyage
+        {"carrier": "AKKON", "pod": "AEJEA", "voyage": "2531E"},   # not Turkey/Europe
+        {"carrier": "AKKON", "pol": "INMUN", "pod": "TRMER", "voyage": "2531E"},  # not INNSA
+        {"carrier": "MSC", "pod": "TRMER", "voyage": "2531E"},     # not AKKON
+    ],
+)
+def test_other_sailings_are_not_caught_by_the_akkon_rule(changes):
+    assert len(sheet_sync.parse_rows([HEADER, _row(**changes)])) == 1
