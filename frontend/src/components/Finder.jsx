@@ -381,9 +381,9 @@ export default function Finder({ flash }) {
             <button type="button" className="btn" onClick={onCopy}>
               Copy list
             </button>
-            <button type="button" className="btn" onClick={onDownload}>
+            <a className="btn" href={api.sharePdfUrl(query)} download="sailings.pdf">
               Download
-            </button>
+            </a>
             <button type="button" className="btn wa" onClick={openWhatsApp}>
               WhatsApp
             </button>
