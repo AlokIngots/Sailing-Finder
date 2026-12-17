@@ -114,6 +114,21 @@ DATE_FORMATS = (
 )
 
 
+#: Origin of the AKKON rule below (UN/LOCODE for Nhava Sheva).
+AKKON_RULE_POL = "INNSA"
+
+#: ISO 3166-1 alpha-2 prefixes of the POD LOCODEs that count as "Turkey/Europe"
+#: for the AKKON rule. Russia and Georgia are deliberately left out: their ports
+#: straddle Europe/Asia and none is on the INNSA -> Europe lane today.
+TURKEY_EUROPE_ISO = frozenset({
+    "TR",
+    "AD", "AL", "AT", "BA", "BE", "BG", "BY", "CH", "CY", "CZ", "DE", "DK",
+    "EE", "ES", "FI", "FO", "FR", "GB", "GI", "GR", "HR", "HU", "IE", "IS",
+    "IT", "LI", "LT", "LU", "LV", "MC", "MD", "ME", "MK", "MT", "NL", "NO",
+    "PL", "PT", "RO", "RS", "SE", "SI", "SK", "SM", "UA", "VA", "XK",
+})
+
+
 class SheetSyncError(RuntimeError):
     """Something went wrong reading the sheet. Never carries a credential."""
 
@@ -187,6 +202,22 @@ def make_row_key(row: dict) -> str:
     return "|".join(str(p or "").strip().upper() for p in parts)
 
 
+def is_bad_akkon_voyage(row: dict) -> bool:
+    """AKKON INNSA -> Turkey/Europe sailings whose voyage number ends in "E".
+
+    These are not to be offered on that lane; other AKKON voyages are kept.
+    """
+    carrier = (row.get("carrier") or "").strip().upper()
+    if "AKKON" not in carrier:
+        return False
+    if (row.get("pol_code") or "").strip().upper() != AKKON_RULE_POL:
+        return False
+    pod = (row.get("pod_code") or "").strip().upper()
+    if pod[:2] not in TURKEY_EUROPE_ISO:
+        return False
+    return (row.get("voyage_no") or "").strip().upper().endswith("E")
+
+
 def parse_rows(values: Sequence[Sequence[Any]]) -> list[dict]:
     """Sheet values (header row first) -> rows ready for the database."""
     if not values:
@@ -207,6 +238,8 @@ def parse_rows(values: Sequence[Sequence[Any]]) -> list[dict]:
 
     rows: list[dict] = []
     skipped = 0
+    bad_dates = 0
+    bad_akkon = 0
 
     for raw in body:
         row: dict[str, Any] = {}
@@ -230,6 +263,16 @@ def parse_rows(values: Sequence[Sequence[Any]]) -> list[dict]:
             skipped += 1
             continue
 
+        # Arriving on or before the day it leaves is a scraper error. A row
+        # with no ETA at all is kept: unknown is not wrong.
+        if row.get("eta") and row["eta"] <= row["etd"]:
+            bad_dates += 1
+            continue
+
+        if is_bad_akkon_voyage(row):
+            bad_akkon += 1
+            continue
+
         if not row.get("row_key"):
             row["row_key"] = make_row_key(row)
 
@@ -237,6 +280,10 @@ def parse_rows(values: Sequence[Sequence[Any]]) -> list[dict]:
 
     if skipped:
         log.warning("skipped %s row(s) with no usable departure date", skipped)
+    if bad_dates:
+        log.warning("skipped %s row(s) whose arrival is not after departure", bad_dates)
+    if bad_akkon:
+        log.info("skipped %s AKKON INNSA->Turkey/Europe row(s) with an E voyage", bad_akkon)
 
     return rows
 
